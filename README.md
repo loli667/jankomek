@@ -16,7 +16,7 @@ JanKomek — Flutter және FastAPI негізінде жасалған AI к�
 ## Құрылым
 ```
 jankomek/
-├── backend/          # FastAPI + PostgreSQL
+├── backend/          # FastAPI API
 ├── mobile/           # Flutter клиенті
 └── docs/             # диплом және аналитика құжаттары
 ```
@@ -24,26 +24,17 @@ jankomek/
 Толық папка картасын тапсырмада көрсетілген схемаға сәйкестендірдік.
 
 ## Орнату
-### 1. Backend (Docker арқылы)
+### 1. Backend (локал)
 ```bash
 cd backend
-cp .env.example .env
-# .env ішіндегі DATABASE_URL, GEMINI_API_KEY және SMTP параметрлерін жаңартыңыз
-docker compose up --build backend db adminer
-```
-FastAPI сервисі `http://localhost:8000`, PostgreSQL `localhost:5433`, Adminer UI `http://localhost:8081`.
-
-### 2. Backend (локал ұшін қажет болса)
-```bash
-cd backend
-cp .env.example .env
-# .env ішіндегі DATABASE_URL, GEMINI_API_KEY және SMTP параметрлерін жаңартыңыз
+python -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
-**PostgreSQL**: локалды серверді көтеріп, `createdb jankomek` командасын орындаңыз. `.env` ішіндегі `DATABASE_URL`-ды нақты логин/парольге сәйкестендіріңіз. `app/main.py` кестелерді автоматты түрде жасайды, сондықтан қосымша миграция қажет емес.
+API `http://localhost:8000` адресінде ашылады. Конфигтер `backend/.env` файлынан оқылады (`SECRET_KEY`, `MONGO_URI`, `MONGO_DB_NAME`, `GEMINI_*`, `SMTP_*`).
 
-### 3. Flutter клиенті
+### 2. Flutter клиенті
 Flutter SDK 3.3+ қажет.
 ```bash
 cd mobile
@@ -57,7 +48,7 @@ flutter run
 - REST стиліндегі `/api/*` маршруты
 - `app/routers` ішінде модульдік эндпойнттар (auth, users, mood, therapy, chat, crisis, self-checkin, library, analytics)
 - `services/gemini_service.py` Gemini API-мен асинхронды жұмыс істейді, жоқ болса `utils/fallback_ai.py` жауап береді
-- `services/sentiment_service.py` қарапайым rule-based талдау, нәтижесі PostgreSQL-де сақталады
+- `services/sentiment_service.py` қарапайым rule-based талдау, нәтижесі MongoDB-де сақталады
 - `utils/crisis_detection.py` қауіпті сөздерді бақылап, AI жауабына дисклеймер қосады
 - `services/email_service.py` SMTP арқылы парольді қалпына келтіру хаттарын жібереді
 - `services/library_service.py` Open Library-ден кітаптарды тартып, эмоциялық тегтерді автоматты анықтайды
@@ -69,7 +60,7 @@ flutter run
 - Қауіпті сөздер анықталса, AI қосымша көмекке жүгінуді ұсынады
 
 ## Дерекқор
-Модельдер `app/models/` ішінде. Негізгі таблицалар: `users`, `mood_entries`, `self_checkins`, `resources`, `crisis_contacts`, `therapy_progress`, `therapies`, `chat_messages`, `password_reset_tokens`. `app/main.py` іске қосылғанда `Base.metadata.create_all` автоматты түрде осы кестелерді жасайды.
+Негізгі дерекқор — MongoDB (`MONGO_URI`, `MONGO_DB_NAME`). Коллекциялармен жұмыс `app/models/`, `app/routers/` және `app/services/` модульдері арқылы жүргізіледі.
 
 ## Құжаттар
 `docs/` қалтасында диплом құрылымы, этика саясаты және негізгі use-case сценарийлері бар. `architecture_diagram.png` — диаграммаға арналған плейсхолдер, Figma немесе draw.io арқылы жаңарта аласыз.
@@ -80,7 +71,6 @@ flutter run
 - Профиль экранында профильді өңдеу, құпиясөзді ауыстыру және жүйеден шығу әрекеттері бар.
 
 ## Келесі қадамдар
-1. PostgreSQL миграциясын Alembic арқылы қосу;
-2. Gemini нақты конфигурациясын енгізу және жауабы жоқ жағдайда логирование;
-3. Flutter-да нақты аутентификация ағынын аяқтау (Splash/AuthGuard);
-4. UI дизайнын финалдық бренд-гайдқа сәйкестендіру.
+1. Gemini нақты конфигурациясын енгізу және жауабы жоқ жағдайда логирование;
+2. Flutter-да нақты аутентификация ағынын аяқтау (Splash/AuthGuard);
+3. UI дизайнын финалдық бренд-гайдқа сәйкестендіру.
