@@ -22,14 +22,14 @@ def create_access_token(subject: str, expires_delta: int | None = None) -> str:
 
 def verify_access_token(credentials: HTTPAuthorizationCredentials | None) -> str:
     if credentials is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing token")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Кіру коды табылмады")
 
     token = credentials.credentials
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
         return payload.get("sub")
     except jwt.PyJWTError as exc:  # type: ignore[attr-defined]
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token") from exc
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Кіру коды жарамсыз") from exc
 
 
 def get_password_hash(password: str) -> str:

@@ -7,20 +7,43 @@ class MoodProvider extends ChangeNotifier {
   final _service = MoodService();
   List<MoodEntryModel> entries = [];
   bool loading = false;
+  String? errorMessage;
 
   Future<void> loadEntries(String token) async {
     loading = true;
+    errorMessage = null;
     notifyListeners();
     try {
       entries = await _service.fetchEntries(token);
+    } catch (e) {
+      errorMessage = e.toString();
+      rethrow;
     } finally {
       loading = false;
       notifyListeners();
     }
   }
 
-  Future<void> addEntry(String token, int score, String? note) async {
-    final entry = await _service.addEntry(token, score, note);
+  Future<void> addEntry(
+    String token,
+    int score,
+    String? note, {
+    String? emotionLabel,
+    int? energyLevel,
+    double? sleepHours,
+    List<String> triggers = const [],
+    String? helpfulAction,
+  }) async {
+    final entry = await _service.addEntry(
+      token,
+      score,
+      note,
+      emotionLabel: emotionLabel,
+      energyLevel: energyLevel,
+      sleepHours: sleepHours,
+      triggers: triggers,
+      helpfulAction: helpfulAction,
+    );
     entries = [entry, ...entries];
     notifyListeners();
   }

@@ -21,22 +21,26 @@ class MessageBubble extends StatelessWidget {
     return Align(
       alignment: alignment,
       child: Container(
+        constraints: const BoxConstraints(maxWidth: 340),
         margin: const EdgeInsets.symmetric(vertical: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
           color: color,
           borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(20),
-            topRight: const Radius.circular(20),
-            bottomLeft: Radius.circular(isUser ? 20 : 6),
-            bottomRight: Radius.circular(isUser ? 6 : 20),
+            topLeft: const Radius.circular(24),
+            topRight: const Radius.circular(24),
+            bottomLeft: Radius.circular(isUser ? 24 : 10),
+            bottomRight: Radius.circular(isUser ? 10 : 24),
           ),
+          border: isUser ? null : Border.all(color: AppColors.border),
+          boxShadow: isUser ? null : const [AppShapes.cardShadow],
         ),
         child: Text(
           text,
           style: TextStyle(
             color: textColor,
-            height: 1.4,
+            height: 1.5,
+            fontWeight: isUser ? FontWeight.w600 : FontWeight.w500,
           ),
         ),
       ),

@@ -21,4 +21,4 @@ async def mood_analytics(
     entries: list[dict] = []
     async for doc in cursor:
         entries.append(doc)
-    return await build_mood_summary(entries)
+    return await build_mood_summary(entries, current_user)

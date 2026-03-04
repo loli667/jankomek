@@ -1,4 +1,4 @@
-from datetime import datetime, timezone, date
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends
 
@@ -20,6 +20,11 @@ def _entry_public(doc: dict) -> dict:
         "id": doc["id"],
         "mood_score": doc["mood_score"],
         "note": doc.get("note"),
+        "emotion_label": doc.get("emotion_label"),
+        "energy_level": doc.get("energy_level"),
+        "sleep_hours": doc.get("sleep_hours"),
+        "triggers": list(doc.get("triggers", [])),
+        "helpful_action": doc.get("helpful_action"),
         "sentiment": doc.get("sentiment", "neutral"),
         "entry_date": doc.get("entry_date"),
         "created_at": doc.get("created_at"),
@@ -50,6 +55,11 @@ async def create_mood(
         "user_id": current_user["id"],
         "mood_score": payload.mood_score,
         "note": payload.note,
+        "emotion_label": payload.emotion_label,
+        "energy_level": payload.energy_level,
+        "sleep_hours": payload.sleep_hours,
+        "triggers": payload.triggers,
+        "helpful_action": payload.helpful_action,
         "sentiment": sentiment,
         "entry_date": date.today().isoformat(),
         "created_at": _now_utc(),

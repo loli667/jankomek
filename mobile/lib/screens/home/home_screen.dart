@@ -2,12 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme.dart';
+import '../../models/therapy.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/mood_provider.dart';
 import '../../providers/navigation_provider.dart';
 import '../../providers/self_check_provider.dart';
+import '../../services/analytics_service.dart';
+import '../../services/therapy_service.dart';
 import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_text_field.dart';
+import '../../widgets/app_toast.dart';
+import '../../widgets/gradient_card.dart';
 import '../../widgets/section_card.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -20,62 +25,101 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final List<_MoodOption> _moodOptions = const [
-    _MoodOption(1, Icons.sentiment_very_dissatisfied_outlined, 'Өте нашар'),
-    _MoodOption(2, Icons.sentiment_dissatisfied_outlined, 'Нашар'),
-    _MoodOption(3, Icons.sentiment_neutral_outlined, 'Орташа'),
-    _MoodOption(4, Icons.sentiment_satisfied_outlined, 'Жақсы'),
-    _MoodOption(5, Icons.sentiment_very_satisfied_outlined, 'Өте жақсы'),
+  final _analyticsService = AnalyticsService();
+  final _therapyService = TherapyService();
+  final List<_HomeMood> _moods = const [
+    _HomeMood(5, 'Өте жақсы', '😊'),
+    _HomeMood(4, 'Жақсы', '🙂'),
+    _HomeMood(3, 'Қалыпты', '😐'),
+    _HomeMood(2, 'Мұңды', '😔'),
   ];
-  final List<String> _selfCheckEmotions = [
-    'тыныш',
-    'мазасыз',
-    'шаршадым',
-    'қуаныштымын',
-    'ренжідім'
+  final List<String> _selfCheckEmotions = const [
+    'calm',
+    'anxious',
+    'tired',
+    'hopeful',
+    'angry',
   ];
-  final TextEditingController _noteController = TextEditingController();
+
+  AnalyticsSummaryModel? _summary;
+  TherapyModel? _recommendedPractice;
   int? _selectedMood;
-  bool _saving = false;
+  bool _savingMood = false;
+  bool _loading = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final token = context.read<AuthProvider>().token;
-      if (token != null) {
-        context.read<MoodProvider>().loadEntries(token);
-      }
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadDashboard());
   }
 
-  @override
-  void dispose() {
-    _noteController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _saveMood() async {
-    if (_selectedMood == null) return;
+  Future<void> _loadDashboard() async {
     final token = context.read<AuthProvider>().token;
-    if (token == null) return;
+    if (token == null) {
+      return;
+    }
 
-    final note = _noteController.text.trim().isEmpty
-        ? null
-        : _noteController.text.trim();
-    setState(() => _saving = true);
+    setState(() => _loading = true);
     try {
-      await context.read<MoodProvider>().addEntry(token, _selectedMood!, note);
-      _noteController.clear();
-      setState(() => _selectedMood = null);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Көңіл-күй жазбасы сақталды')),
-        );
+      await context.read<MoodProvider>().loadEntries(token);
+      final summary = await _analyticsService.fetchMoodSummary(token);
+      final recommendations = await _therapyService.recommend(
+        token,
+        summary.averageMood == 0 ? 3 : summary.averageMood.round().clamp(1, 5),
+      );
+
+      if (!mounted) {
+        return;
       }
+
+      setState(() {
+        _summary = summary;
+        _recommendedPractice =
+            recommendations.isEmpty ? null : recommendations.first;
+      });
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+      AppToast.showError(context, e.toString());
     } finally {
       if (mounted) {
-        setState(() => _saving = false);
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  Future<void> _saveQuickMood() async {
+    if (_selectedMood == null) {
+      AppToast.showError(context, 'Көңіл күйді таңдаңыз');
+      return;
+    }
+
+    final token = context.read<AuthProvider>().token;
+    if (token == null) {
+      return;
+    }
+
+    setState(() => _savingMood = true);
+    try {
+      await context.read<MoodProvider>().addEntry(
+            token,
+            _selectedMood!,
+            null,
+          );
+      if (!mounted) {
+        return;
+      }
+      AppToast.showSuccess(context, 'Көңіл күй сақталды');
+      await _loadDashboard();
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+      AppToast.showError(context, e.toString());
+    } finally {
+      if (mounted) {
+        setState(() => _savingMood = false);
       }
     }
   }
@@ -83,212 +127,445 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
-    final moodProvider = context.watch<MoodProvider>();
+    final user = auth.user;
+    final entriesCount = _summary?.entriesCount ?? 0;
+    final streakDays = _summary?.streakDays ?? 0;
+    final weeklyGoalPercent = entriesCount == 0
+        ? 0.0
+        : (entriesCount.clamp(0, 7) / 7).toDouble();
 
     return AppScaffold(
       bottomNavigationBar: widget.bottomNav,
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      child: RefreshIndicator(
+        onRefresh: _loadDashboard,
+        child: ListView(
           children: [
-            Text(
-              'Сәлем, ${auth.user?.fullName ?? 'жан'} 👋',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Бүгін өзіңізді қалай сезінесіз?',
-              style: TextStyle(color: AppColors.mutedText),
-            ),
-            const SizedBox(height: 24),
-            SectionCard(
-              background: AppColors.primary,
-              borderColor: Colors.transparent,
-              showShadow: false,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: const [
-                      Icon(Icons.emergency_share, color: Colors.white),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Маған қазір қиын',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                          ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Сәлем, ${user?.fullName?.split(' ').first ?? 'дос'}',
+                        style: Theme.of(context)
+                            .textTheme
+                            .headlineSmall
+                            ?.copyWith(
+                              fontFamily: null,
+                              fontSize: 28,
+                              fontWeight: FontWeight.w800,
+                            ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Бүгін өзіңізді қалай сезініп тұрсыз?',
+                        style: TextStyle(
+                          color: AppColors.secondaryText,
+                          fontSize: 17,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Тыныс алу таймері, grounding және жедел байланыстар бір жерде.',
-                    style: TextStyle(color: Colors.white70),
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: AppColors.primary,
-                    ),
-                    onPressed: () => Navigator.pushNamed(context, '/crisis'),
-                    child: const Text('Кризистік режимді ашу'),
-                  ),
-                ],
-              ),
+                ),
+                _RoundIconButton(
+                  icon: Icons.edit_note_rounded,
+                  onTap: () => Navigator.pushNamed(context, '/mood'),
+                ),
+                const SizedBox(width: 10),
+                _RoundIconButton(
+                  icon: Icons.person_outline_rounded,
+                  onTap: () => context.read<NavigationProvider>().setIndex(4),
+                ),
+              ],
             ),
+            const SizedBox(height: 18),
             SectionCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Көңіл-күй шкаласы',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 16),
                   Row(
-                    children: _moodOptions.map((option) {
-                      final selected = _selectedMood == option.value;
+                    children: _moods.map((mood) {
+                      final selected = _selectedMood == mood.score;
                       return Expanded(
-                        child: _MoodOptionButton(
-                          option: option,
-                          selected: selected,
-                          onTap: () =>
-                              setState(() => _selectedMood = option.value),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(20),
+                            onTap: () => setState(() => _selectedMood = mood.score),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 14,
+                              ),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? AppColors.primary.withValues(alpha: 0.10)
+                                    : AppColors.backgroundSoft,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: selected
+                                      ? AppColors.primary.withValues(alpha: 0.35)
+                                      : Colors.transparent,
+                                ),
+                              ),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    mood.emoji,
+                                    style: const TextStyle(fontSize: 26),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    mood.label,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       );
                     }).toList(),
                   ),
-                  const SizedBox(height: 20),
-                  TextField(
-                    controller: _noteController,
-                    maxLines: 3,
-                    decoration: const InputDecoration(
-                      hintText: 'Қаласаңыз, көңіл-күй туралы жазыңыз...',
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: _savingMood ? null : _saveQuickMood,
+                      child: Text(
+                        _savingMood ? 'Сақталып жатыр...' : 'Көңіл күйді сақтау',
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  FilledButton.icon(
-                    onPressed:
-                        _selectedMood == null || _saving ? null : _saveMood,
-                    icon: const Icon(Icons.check_circle_outline),
-                    label: Text(_saving ? 'Жіберілуде...' : 'Жазбаны сақтау'),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Орташа көңіл-күй: ${moodProvider.averageMood.toStringAsFixed(1)} / 5',
-                    style: const TextStyle(color: AppColors.mutedText),
-                  ),
                 ],
               ),
             ),
-            SectionCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Өзін-өзі тексеру',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Эмоция, дене күйі және ойыңызды белгілеңіз. Бұл өзіңізді түсінуге көмектеседі.',
-                    style: TextStyle(color: AppColors.mutedText),
-                  ),
-                  const SizedBox(height: 16),
-                  OutlinedButton.icon(
-                    onPressed: _openSelfCheckSheet,
-                    icon: const Icon(Icons.favorite_outline),
-                    label: const Text('Self-check жасау'),
-                  ),
-                ],
-              ),
-            ),
-            SectionCard(
+            GradientCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: const Color(0x1420214F),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: const Icon(Icons.auto_awesome,
-                            color: AppColors.primary),
+                      _GradientMetric(
+                        title: '$streakDays күн',
+                        subtitle: 'Қатарынан күн',
                       ),
                       const SizedBox(width: 12),
-                      Text(
-                        'AI ұсынысы',
-                        style: Theme.of(context).textTheme.titleMedium,
+                      _GradientMetric(
+                        title: '${(weeklyGoalPercent * 100).round()}%',
+                        subtitle: 'Апталық мақсат',
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'AI тәлімгері соңғы жазбаларыңызға қарап тыныштану жаттығуларын ұсынды.',
-                    style: TextStyle(color: AppColors.mutedText),
-                  ),
                   const SizedBox(height: 16),
-                  TextButton(
-                    onPressed: () => Navigator.pushNamed(context, '/therapy'),
-                    child: const Text('Дем алу практикасын бастау >'),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      minHeight: 8,
+                      value: weeklyGoalPercent,
+                      backgroundColor: Colors.white.withValues(alpha: 0.25),
+                      valueColor:
+                          const AlwaysStoppedAnimation<Color>(Colors.white),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    streakDays > 0
+                        ? 'Жақсы нәтиже. Күн сайын шағын қадамды жалғастырыңыз.'
+                        : 'Бүгін алғашқы шағын қадамды жасаңыз.',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      height: 1.45,
+                    ),
                   ),
                 ],
               ),
             ),
+            SectionCard(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.10),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.auto_awesome_outlined,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Күн кеңесі',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 17,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _summary?.suggestedFocus.isNotEmpty == true
+                              ? _summary!.suggestedFocus
+                              : 'Өзіңізге жұмсақ болыңыз. Бір тыныш қадамның өзі жеткілікті.',
+                          style: const TextStyle(
+                            color: AppColors.secondaryText,
+                            height: 1.55,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            GradientCard(
+              colors: const [
+                Color(0xFFD94A6A),
+                Color(0xFF9C2AB3),
+              ],
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.error_outline_rounded,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Шұғыл көмек керек пе?',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 20,
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'Тәулік бойы шұғыл қолдау',
+                          style: TextStyle(color: Colors.white70),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pushNamed(context, '/crisis'),
+                    style: TextButton.styleFrom(foregroundColor: Colors.white),
+                    child: const Text('Ашу'),
+                  ),
+                ],
+              ),
+            ),
+            if (_recommendedPractice != null)
+              GradientCard(
+                colors: const [
+                  Color(0xFF9C7AE8),
+                  Color(0xFF5A2E98),
+                ],
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Text(
+                            'Бүгінгі тәжірибе',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFB200),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Text(
+                            'Ұсынамыз',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      _recommendedPractice!.title,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 28,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _recommendedPractice!.description,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        height: 1.5,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Colors.white),
+                      ),
+                      onPressed: () => context.read<NavigationProvider>().setIndex(2),
+                      child: const Text('Тәжірибені бастау'),
+                    ),
+                  ],
+                ),
+              ),
+            Row(
+              children: [
+                Text(
+                  'Жылдам өту',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontFamily: null,
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: _openSelfCheckSheet,
+                  child: const Text('Өзін тексеру'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
             GridView.count(
               padding: EdgeInsets.zero,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               crossAxisCount: 2,
-              mainAxisSpacing: 16,
-              crossAxisSpacing: 16,
-              childAspectRatio: 1.05,
+              mainAxisSpacing: 14,
+              crossAxisSpacing: 14,
+              childAspectRatio: 1.02,
               children: [
-                _QuickAction(
+                _QuickTile(
+                  title: 'AI сұхбат',
                   icon: Icons.psychology_alt_outlined,
-                  label: 'AI Психолог',
-                  description: 'Әңгімелесу',
+                  colors: const [Color(0xFF4B9BFF), Color(0xFF6D63FF)],
                   onTap: () => context.read<NavigationProvider>().setIndex(1),
                 ),
-                _QuickAction(
-                  icon: Icons.trending_up,
-                  label: 'Mood Tracker',
-                  description: 'Статистика',
-                  onTap: () => Navigator.pushNamed(context, '/mood'),
-                ),
-                _QuickAction(
-                  icon: Icons.menu_book_outlined,
-                  label: 'Библиотека',
-                  description: 'Ресурстар',
-                  onTap: () => Navigator.pushNamed(context, '/library'),
-                ),
-                _QuickAction(
-                  icon: Icons.person_outline,
-                  label: 'Профиль',
-                  description: 'Аналитика',
+                _QuickTile(
+                  title: 'Тәжірибелер',
+                  icon: Icons.air_rounded,
+                  colors: const [Color(0xFF8A63D2), Color(0xFF5A2E98)],
                   onTap: () => context.read<NavigationProvider>().setIndex(2),
+                ),
+                _QuickTile(
+                  title: 'Кітапхана',
+                  icon: Icons.menu_book_outlined,
+                  colors: const [Color(0xFFC96BFF), Color(0xFF8A63D2)],
+                  onTap: () => context.read<NavigationProvider>().setIndex(3),
+                ),
+                _QuickTile(
+                  title: 'Күнделік',
+                  icon: Icons.edit_note_outlined,
+                  colors: const [Color(0xFFA877FF), Color(0xFF5A2E98)],
+                  onTap: () => Navigator.pushNamed(context, '/mood'),
                 ),
               ],
             ),
+            const SizedBox(height: 18),
             SectionCard(
-              background: AppColors.warningBg,
-              borderColor: Colors.transparent,
-              showShadow: false,
-              padding: const EdgeInsets.all(18),
-              child: const Text(
-                'Ескерту: JanKomek кәсіби маманның орнын баспайды. Қауіпті жағдайда маманға жүгініңіз.',
-                style: TextStyle(color: AppColors.warningText),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Сіздің ілгерілеуіңіз',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 22,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _ProgressRow(
+                    label: 'Осы аптадағы жазбалар',
+                    value: '$entriesCount/7',
+                    progress: weeklyGoalPercent,
+                  ),
+                  _ProgressRow(
+                    label: 'Қазіргі қатар',
+                    value: '$streakDays',
+                    progress: (streakDays.clamp(0, 7) / 7).toDouble(),
+                  ),
+                  _ProgressRow(
+                    label: 'Орташа көңіл күй',
+                    value:
+                        '${_summary?.weeklyAverage.toStringAsFixed(1) ?? '0.0'}/5',
+                    progress:
+                        ((_summary?.weeklyAverage ?? 0) / 5).clamp(0, 1).toDouble(),
+                  ),
+                ],
               ),
             ),
+            SectionCard(
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.10),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.favorite_border_rounded,
+                    color: AppColors.primary,
+                  ),
+                ),
+                title: const Text(
+                  'Қолдау керек пе?',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text('Сұхбатқа жазыңыз немесе шұғыл көмекті ашыңыз'),
+                trailing: const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppColors.mutedText,
+                ),
+                onTap: () => context.read<NavigationProvider>().setIndex(1),
+              ),
+            ),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: Center(child: CircularProgressIndicator()),
+              ),
           ],
         ),
       ),
@@ -298,44 +575,54 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _openSelfCheckSheet() async {
     final token = context.read<AuthProvider>().token;
     if (token == null) return;
+
     final bodyController = TextEditingController();
     final thoughtController = TextEditingController();
     String? selectedEmotion;
     bool saving = false;
 
-    final parentContext = context;
     final bool? saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (sheetContext) {
-        return Padding(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 24,
-            bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 20,
-          ),
-          child: StatefulBuilder(
-            builder: (context, setModalState) {
-              return Column(
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return Container(
+              decoration: const BoxDecoration(
+                color: AppColors.card,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+              ),
+              padding: EdgeInsets.only(
+                left: 22,
+                right: 22,
+                top: 22,
+                bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 22,
+              ),
+              child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Self-check',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  Text(
+                    'Өзін тексеру',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontFamily: null,
+                          fontWeight: FontWeight.w800,
+                        ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Дәл қазір не сезіп тұрғаныңызды қысқаша белгілеңіз.',
+                    style: TextStyle(color: AppColors.mutedText),
+                  ),
+                  const SizedBox(height: 14),
                   Wrap(
-                    spacing: 10,
+                    spacing: 8,
                     runSpacing: 8,
                     children: _selfCheckEmotions.map((emotion) {
                       final selected = selectedEmotion == emotion;
                       return ChoiceChip(
-                        label: Text(emotion),
+                        label: Text(_emotionLabel(emotion)),
                         selected: selected,
                         onSelected: (_) =>
                             setModalState(() => selectedEmotion = emotion),
@@ -345,18 +632,18 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 14),
                   AppTextField(
                     controller: bodyController,
-                    label: 'Дене күйі',
-                    hintText: 'Мысалы: иығым қысылған, тынысым ауыр...',
+                    label: 'Денеңізде не болып тұр?',
+                    hintText: 'Мысалы: ауырлық, шаршау, кернеу',
                     maxLines: 2,
                   ),
                   const SizedBox(height: 12),
                   AppTextField(
                     controller: thoughtController,
-                    label: 'Ойлар',
-                    hintText: 'Қазір ойыңызда не бар?',
+                    label: 'Ойыңызда не айналып жүр?',
+                    hintText: 'Қысқаша жазсаңыз болады',
                     maxLines: 2,
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton(
@@ -371,33 +658,22 @@ class _HomeScreenState extends State<HomeScreen> {
                                       _optionalText(bodyController.text),
                                       _optionalText(thoughtController.text),
                                     );
-                                if (context.mounted) {
+                                if (sheetContext.mounted) {
                                   Navigator.of(sheetContext).pop(true);
                                 }
                               } catch (e) {
-                                if (mounted) {
-                                  setModalState(() => saving = false);
-                                  ScaffoldMessenger.of(parentContext)
-                                      .showSnackBar(
-                                    SnackBar(content: Text('Қате: $e')),
-                                  );
-                                }
+                                if (!mounted) return;
+                                setModalState(() => saving = false);
+                                AppToast.showError(this.context, e.toString());
                               }
                             },
-                      child: saving
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: Colors.white),
-                            )
-                          : const Text('Сақтау'),
+                      child: Text(saving ? 'Сақталып жатыр...' : 'Сақтау'),
                     ),
                   ),
                 ],
-              );
-            },
-          ),
+              ),
+            );
+          },
         );
       },
     );
@@ -406,9 +682,7 @@ class _HomeScreenState extends State<HomeScreen> {
     thoughtController.dispose();
 
     if (saved == true && mounted) {
-      ScaffoldMessenger.of(parentContext).showSnackBar(
-        const SnackBar(content: Text('Self-check сақталды')),
-      );
+      AppToast.showSuccess(context, 'Өзін тексеру сақталды');
     }
   }
 
@@ -416,53 +690,91 @@ class _HomeScreenState extends State<HomeScreen> {
     final trimmed = text.trim();
     return trimmed.isEmpty ? null : trimmed;
   }
+
+  String _emotionLabel(String emotion) {
+    switch (emotion) {
+      case 'calm':
+        return 'Сабырлы';
+      case 'anxious':
+        return 'Мазасыз';
+      case 'tired':
+        return 'Шаршаңқы';
+      case 'hopeful':
+        return 'Үміт бар';
+      case 'angry':
+        return 'Ашулы';
+      default:
+        return emotion;
+    }
+  }
 }
 
-class _MoodOption {
-  const _MoodOption(this.value, this.icon, this.label);
+class _HomeMood {
+  const _HomeMood(this.score, this.label, this.emoji);
 
-  final int value;
-  final IconData icon;
+  final int score;
   final String label;
+  final String emoji;
 }
 
-class _MoodOptionButton extends StatelessWidget {
-  const _MoodOptionButton({
-    required this.option,
-    required this.selected,
+class _RoundIconButton extends StatelessWidget {
+  const _RoundIconButton({
+    required this.icon,
     required this.onTap,
   });
 
-  final _MoodOption option;
-  final bool selected;
+  final IconData icon;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return InkWell(
       onTap: onTap,
-      behavior: HitTestBehavior.opaque,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          shape: BoxShape.circle,
+          border: Border.all(color: AppColors.border),
+          boxShadow: const [AppShapes.cardShadow],
+        ),
+        child: Icon(icon, color: AppColors.primary),
+      ),
+    );
+  }
+}
+
+class _GradientMetric extends StatelessWidget {
+  const _GradientMetric({
+    required this.title,
+    required this.subtitle,
+  });
+
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: selected ? AppColors.primary : const Color(0x1420214F),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              option.icon,
-              color: selected ? Colors.white : AppColors.primary,
+          Text(
+            title,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 26,
+              fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           Text(
-            option.value.toString(),
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: selected ? AppColors.primary : AppColors.mutedText,
+            subtitle,
+            style: const TextStyle(
+              color: Colors.white70,
+              height: 1.4,
             ),
           ),
         ],
@@ -471,62 +783,111 @@ class _MoodOptionButton extends StatelessWidget {
   }
 }
 
-class _QuickAction extends StatelessWidget {
-  const _QuickAction({
+class _QuickTile extends StatelessWidget {
+  const _QuickTile({
+    required this.title,
     required this.icon,
-    required this.label,
-    required this.description,
+    required this.colors,
     required this.onTap,
   });
 
+  final String title;
   final IconData icon;
-  final String label;
-  final String description;
+  final List<Color> colors;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(AppShapes.cardRadius),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: AppColors.card,
-          borderRadius: BorderRadius.circular(AppShapes.cardRadius),
-          border: Border.all(color: AppColors.border),
-          boxShadow: const [AppShapes.cardShadow],
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(24),
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            color: colors.first,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: colors,
+            ),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+            boxShadow: [
+              BoxShadow(
+                color: colors.last.withValues(alpha: 0.28),
+                blurRadius: 22,
+                offset: const Offset(0, 12),
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Icon(icon, color: Colors.white, size: 28),
+                const Spacer(),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 20,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: const BoxDecoration(
-                color: Color(0x1420214F),
-                shape: BoxShape.circle,
+      ),
+    );
+  }
+}
+
+class _ProgressRow extends StatelessWidget {
+  const _ProgressRow({
+    required this.label,
+    required this.value,
+    required this.progress,
+  });
+
+  final String label;
+  final String value;
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(label)),
+              Text(
+                value,
+                style: const TextStyle(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-              child: Icon(icon, color: AppColors.primary),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              minHeight: 8,
+              value: progress.clamp(0, 1),
+              backgroundColor: AppColors.backgroundSoft,
+              valueColor:
+                  const AlwaysStoppedAnimation<Color>(AppColors.primary),
             ),
-            const SizedBox(height: 12),
-            Text(
-              label,
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 15,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              description,
-              style: const TextStyle(
-                color: AppColors.mutedText,
-                fontSize: 13,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

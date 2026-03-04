@@ -6,6 +6,11 @@ class MoodEntryModel {
     required this.entryDate,
     required this.createdAt,
     this.note,
+    this.emotionLabel,
+    this.energyLevel,
+    this.sleepHours,
+    this.triggers = const [],
+    this.helpfulAction,
   });
 
   factory MoodEntryModel.fromJson(Map<String, dynamic> json) {
@@ -16,6 +21,11 @@ class MoodEntryModel {
       entryDate: DateTime.parse(json['entry_date'] as String),
       createdAt: DateTime.parse(json['created_at'] as String),
       note: json['note'] as String?,
+      emotionLabel: json['emotion_label'] as String?,
+      energyLevel: json['energy_level'] as int?,
+      sleepHours: (json['sleep_hours'] as num?)?.toDouble(),
+      triggers: (json['triggers'] as List<dynamic>? ?? []).cast<String>(),
+      helpfulAction: json['helpful_action'] as String?,
     );
   }
 
@@ -25,4 +35,9 @@ class MoodEntryModel {
   final DateTime entryDate;
   final DateTime createdAt;
   final String? note;
+  final String? emotionLabel;
+  final int? energyLevel;
+  final double? sleepHours;
+  final List<String> triggers;
+  final String? helpfulAction;
 }

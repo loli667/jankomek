@@ -14,23 +14,26 @@ class BottomNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = [
-      _NavItem(Icons.home_rounded, 'Басты'),
-      _NavItem(Icons.bubble_chart_outlined, 'AI бот'),
-      _NavItem(Icons.person_outline, 'Профиль'),
+    const items = [
+      _NavItem(Icons.favorite_border_rounded, 'Басты'),
+      _NavItem(Icons.psychology_alt_outlined, 'AI сұхбат'),
+      _NavItem(Icons.air_rounded, 'Тәжірибе'),
+      _NavItem(Icons.menu_book_outlined, 'Кітапхана'),
+      _NavItem(Icons.person_outline_rounded, 'Парақша'),
     ];
 
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.background,
-        border: Border(
-          top: BorderSide(color: AppColors.border),
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppColors.card.withValues(alpha: 0.95),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: AppColors.border),
+            boxShadow: const [AppShapes.cardShadow],
+          ),
           child: Row(
             children: List.generate(items.length, (index) {
               final selected = currentIndex == index;
@@ -39,32 +42,37 @@ class BottomNavBar extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppShapes.pillRadius),
                   onTap: () => onChanged(index),
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
+                    duration: const Duration(milliseconds: 180),
                     padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
                       vertical: 10,
                     ),
                     decoration: BoxDecoration(
                       color: selected
-                          ? const Color(0x1420214F)
+                          ? AppColors.primary.withValues(alpha: 0.12)
                           : Colors.transparent,
-                      borderRadius: BorderRadius.circular(AppShapes.pillRadius),
+                      borderRadius:
+                          BorderRadius.circular(AppShapes.pillRadius),
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
                           items[index].icon,
+                          size: 22,
                           color: selected
                               ? AppColors.primary
                               : AppColors.mutedText,
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 6),
                         Text(
                           items[index].label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 13,
+                            fontSize: 11,
                             fontWeight:
-                                selected ? FontWeight.w700 : FontWeight.w500,
+                                selected ? FontWeight.w800 : FontWeight.w600,
                             color: selected
                                 ? AppColors.primary
                                 : AppColors.mutedText,

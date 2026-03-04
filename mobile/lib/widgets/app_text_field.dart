@@ -14,6 +14,9 @@ class AppTextField extends StatefulWidget {
     this.leadingIcon,
     this.onChanged,
     this.maxLines = 1,
+    this.validator,
+    this.autofillHints,
+    this.errorText,
   });
 
   final TextEditingController controller;
@@ -25,6 +28,9 @@ class AppTextField extends StatefulWidget {
   final IconData? leadingIcon;
   final ValueChanged<String>? onChanged;
   final int maxLines;
+  final String? Function(String?)? validator;
+  final Iterable<String>? autofillHints;
+  final String? errorText;
 
   @override
   State<AppTextField> createState() => _AppTextFieldState();
@@ -49,15 +55,20 @@ class _AppTextFieldState extends State<AppTextField> {
                   ),
             ),
           ),
-        TextField(
+        TextFormField(
           controller: widget.controller,
           keyboardType: widget.keyboardType,
           textInputAction: widget.textInputAction,
           obscureText: widget.isPassword ? _obscure : false,
           maxLines: widget.maxLines,
           onChanged: widget.onChanged,
+          validator: widget.validator,
+          autofillHints: widget.autofillHints,
+          autocorrect: false,
+          enableSuggestions: !widget.isPassword,
           decoration: InputDecoration(
             hintText: widget.hintText,
+            errorText: widget.errorText,
             prefixIcon: widget.leadingIcon != null
                 ? Icon(widget.leadingIcon, color: AppColors.mutedText)
                 : null,

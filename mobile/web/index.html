@@ -5,33 +5,12 @@
     <meta content="IE=Edge" http-equiv="X-UA-Compatible" />
     <meta name="description" content="JanKomek web client" />
     <meta name="theme-color" content="#4C6FFF" />
+    <base href="$FLUTTER_BASE_HREF" />
     <link rel="manifest" href="manifest.json" />
     <title>JanKomek</title>
     <link rel="icon" type="image/png" href="icons/Icon-192.png" />
   </head>
   <body>
-    <script>
-      window.addEventListener('load', function () {
-        const loading = document.querySelector('#loading');
-        if (loading) {
-          loading.textContent = 'Жүктеліп жатыр...';
-        }
-      });
-    </script>
-    <div id="loading" style="font-family: sans-serif; padding: 24px;">
-      JanKomek Web жүктеліп жатыр...
-    </div>
-    <script src="flutter.js" defer></script>
-    <script>
-      window.addEventListener('load', function () {
-        _flutter.loader.load({
-          onEntrypointLoaded: function (engineInitializer) {
-            engineInitializer.initializeEngine().then(function (appRunner) {
-              appRunner.runApp();
-            });
-          },
-        });
-      });
-    </script>
+    <script src="flutter_bootstrap.js" async></script>
   </body>
 </html>

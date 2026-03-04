@@ -18,7 +18,9 @@ class AuthProvider extends ChangeNotifier {
 
   String? get token => _token;
   UserModel? get user => _user;
-  bool get isAuthenticated => _token != null;
+  bool get isAuthenticated => _token != null && _user != null;
+  bool get needsOnboarding =>
+      isAuthenticated && !(_user?.onboardingCompleted ?? true);
   bool get loading => _loading;
   bool get initialized => _initialized;
 
@@ -44,9 +46,14 @@ class AuthProvider extends ChangeNotifier {
         emergencyPhone: emergencyPhone,
       );
       final token = await _service.login(email, password);
+      final user = await _service.fetchProfile(token);
       _token = token;
+      _user = user;
       await _persistToken(token);
-      _user = await _service.fetchProfile(token);
+    } catch (_) {
+      _token = null;
+      _user = null;
+      rethrow;
     } finally {
       _loading = false;
       notifyListeners();
@@ -57,9 +64,15 @@ class AuthProvider extends ChangeNotifier {
     _loading = true;
     notifyListeners();
     try {
-      _token = await _service.login(email, password);
-      await _persistToken(_token);
-      _user = await _service.fetchProfile(_token!);
+      final token = await _service.login(email, password);
+      final user = await _service.fetchProfile(token);
+      _token = token;
+      _user = user;
+      await _persistToken(token);
+    } catch (_) {
+      _token = null;
+      _user = null;
+      rethrow;
     } finally {
       _loading = false;
       notifyListeners();
@@ -89,12 +102,46 @@ class AuthProvider extends ChangeNotifier {
     await _service.changePassword(_token!, currentPassword, newPassword);
   }
 
-  Future<void> requestPasswordReset(String email) {
+  Future<PasswordResetRequestResult> requestPasswordReset(String email) {
     return _service.requestPasswordReset(email);
   }
 
   Future<void> resetPassword(String token, String newPassword) {
     return _service.resetPassword(token, newPassword);
+  }
+
+  Future<void> completeOnboarding({
+    required List<String> focusAreas,
+    required List<String> supportGoals,
+    required String preferredCheckInTime,
+    required List<String> copingStrategies,
+  }) async {
+    if (_token == null) return;
+    _loading = true;
+    notifyListeners();
+    try {
+      _user = await _service.completeOnboarding(
+        _token!,
+        focusAreas: focusAreas,
+        supportGoals: supportGoals,
+        preferredCheckInTime: preferredCheckInTime,
+        copingStrategies: copingStrategies,
+      );
+    } finally {
+      _loading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<Map<String, dynamic>> exportMyData() async {
+    if (_token == null) return {};
+    return _service.exportMyData(_token!);
+  }
+
+  Future<void> deleteAccount() async {
+    if (_token == null) return;
+    await _service.deleteAccount(_token!);
+    await logout();
   }
 
   Future<void> logout() async {

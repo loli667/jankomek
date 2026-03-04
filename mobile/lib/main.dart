@@ -8,6 +8,7 @@ import 'providers/chat_provider.dart';
 import 'providers/navigation_provider.dart';
 import 'providers/self_check_provider.dart';
 import 'screens/home/main_shell.dart';
+import 'screens/chat/chat_screen.dart';
 import 'screens/mood/mood_screen.dart';
 import 'screens/therapy/therapy_screen.dart';
 import 'screens/crisis/crisis_screen.dart';
@@ -16,6 +17,8 @@ import 'screens/auth/login_screen.dart';
 import 'screens/auth/register_screen.dart';
 import 'screens/auth/forgot_password_screen.dart';
 import 'screens/onboarding/onboarding_screen.dart';
+import 'screens/onboarding/personalize_screen.dart';
+import 'screens/onboarding/splash_screen.dart';
 
 void main() {
   runApp(const JanKomekApp());
@@ -38,13 +41,15 @@ class JanKomekApp extends StatelessWidget {
         title: 'JanKomek',
         theme: buildAppTheme(),
         debugShowCheckedModeBanner: false,
-        initialRoute: '/onboarding',
+        initialRoute: '/',
         routes: {
           '/': (context) => const RootRouter(),
           '/onboarding': (context) => const OnboardingScreen(),
+          '/personalize': (context) => const PersonalizeScreen(),
           '/login': (context) => const LoginScreen(),
           '/register': (context) => const RegisterScreen(),
           '/forgot-password': (context) => const ForgotPasswordScreen(),
+          '/chat': (context) => const ChatScreen(),
           '/mood': (context) => const MoodScreen(),
           '/therapy': (context) => const TherapyScreen(),
           '/crisis': (context) => const CrisisScreen(),
@@ -62,9 +67,10 @@ class RootRouter extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     if (!auth.initialized) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const SplashScreen();
+    }
+    if (auth.needsOnboarding) {
+      return const PersonalizeScreen();
     }
     if (auth.isAuthenticated) {
       return const MainShell();

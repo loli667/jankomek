@@ -27,7 +27,10 @@ class CrisisContactModel {
 class CrisisPayloadModel {
   const CrisisPayloadModel({
     required this.breathingDuration,
+    required this.immediateSteps,
     required this.groundingSteps,
+    required this.personalCopingSteps,
+    required this.emergencyMessageTemplate,
     required this.contacts,
   });
 
@@ -35,8 +38,15 @@ class CrisisPayloadModel {
     final contacts = json['contacts'] as List<dynamic>? ?? [];
     return CrisisPayloadModel(
       breathingDuration: json['breathing_duration'] as int? ?? 90,
+      immediateSteps:
+          (json['immediate_steps'] as List<dynamic>? ?? []).cast<String>(),
       groundingSteps:
           (json['grounding_steps'] as List<dynamic>? ?? []).cast<String>(),
+      personalCopingSteps:
+          (json['personal_coping_steps'] as List<dynamic>? ?? [])
+              .cast<String>(),
+      emergencyMessageTemplate:
+          json['emergency_message_template'] as String? ?? '',
       contacts: contacts
           .map((item) =>
               CrisisContactModel.fromJson(item as Map<String, dynamic>))
@@ -45,6 +55,9 @@ class CrisisPayloadModel {
   }
 
   final int breathingDuration;
+  final List<String> immediateSteps;
   final List<String> groundingSteps;
+  final List<String> personalCopingSteps;
+  final String emergencyMessageTemplate;
   final List<CrisisContactModel> contacts;
 }

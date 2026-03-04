@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/auth_validators.dart';
 import '../../core/theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/app_scaffold.dart';
 import '../../widgets/app_text_field.dart';
+import '../../widgets/app_toast.dart';
+import '../../widgets/gradient_button.dart';
 import '../../widgets/section_card.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -15,6 +18,7 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
+  final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _ageController = TextEditingController();
   final _emailController = TextEditingController();
@@ -37,123 +41,144 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return AppScaffold(
+      appBar: AppBar(
+        title: const Text('Тіркелу'),
+      ),
       child: SingleChildScrollView(
-        child: Column(
-          children: [
-            SectionCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Аккаунт жасау',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Өзіңізді жақсырақ сезіну үшін бірге бастайық',
-                    style: TextStyle(color: AppColors.mutedText),
-                  ),
-                  const SizedBox(height: 22),
-                  AppTextField(
-                    controller: _nameController,
-                    label: 'Аты-жөні',
-                    leadingIcon: Icons.person_outline,
-                  ),
-                  const SizedBox(height: 14),
-                  AppTextField(
-                    controller: _emailController,
-                    label: 'Email',
-                    keyboardType: TextInputType.emailAddress,
-                    leadingIcon: Icons.mail_outline,
-                  ),
-                  const SizedBox(height: 14),
-                  AppTextField(
-                    controller: _ageController,
-                    label: 'Жасы',
-                    keyboardType: TextInputType.number,
-                    leadingIcon: Icons.cake_outlined,
-                  ),
-                  const SizedBox(height: 14),
-                  AppTextField(
-                    controller: _phoneController,
-                    label: 'Жедел байланыс нөмірі',
-                    keyboardType: TextInputType.phone,
-                    leadingIcon: Icons.phone_outlined,
-                  ),
-                  const SizedBox(height: 14),
-                  AppTextField(
-                    controller: _passwordController,
-                    label: 'Құпиясөз',
-                    leadingIcon: Icons.lock_outline,
-                    isPassword: true,
-                  ),
-                  const SizedBox(height: 14),
-                  AppTextField(
-                    controller: _confirmController,
-                    label: 'Құпиясөзді растау',
-                    leadingIcon: Icons.lock_outline,
-                    isPassword: true,
-                  ),
-                  const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed: _submitting
-                        ? null
-                        : () => _handleSubmit(context.read<AuthProvider>()),
-                    child: _submitting
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Text('Тіркелу'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextButton(
-                    onPressed: () =>
-                        Navigator.pushReplacementNamed(context, '/login'),
-                    child: const Text('Кіру'),
-                  ),
-                ],
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Жаңа тіркелгі жасаңыз',
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontFamily: null,
+                      fontWeight: FontWeight.w800,
+                    ),
               ),
-            ),
-          ],
+              const SizedBox(height: 8),
+              const Text(
+                'Қазір бірнеше мәлімет жеткілікті. Қалғанын кейін толықтыра аласыз.',
+                style: TextStyle(
+                  color: AppColors.secondaryText,
+                  fontSize: 16,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 20),
+              SectionCard(
+                child: Column(
+                  children: [
+                    AppTextField(
+                      controller: _nameController,
+                      label: 'Аты-жөні',
+                      validator: AuthValidators.validateFullName,
+                    ),
+                    const SizedBox(height: 14),
+                    AppTextField(
+                      controller: _emailController,
+                      label: 'Электрондық пошта',
+                      keyboardType: TextInputType.emailAddress,
+                      validator: AuthValidators.validateEmail,
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: AppTextField(
+                            controller: _ageController,
+                            label: 'Жасы',
+                            keyboardType: TextInputType.number,
+                            validator: AuthValidators.validateAge,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: AppTextField(
+                            controller: _phoneController,
+                            label: 'Шұғыл байланыс нөмірі',
+                            keyboardType: TextInputType.phone,
+                            validator: AuthValidators.validatePhone,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    AppTextField(
+                      controller: _passwordController,
+                      label: 'Құпиясөз',
+                      isPassword: true,
+                      validator: AuthValidators.validateStrongPassword,
+                    ),
+                    const SizedBox(height: 14),
+                    AppTextField(
+                      controller: _confirmController,
+                      label: 'Құпиясөзді қайталаңыз',
+                      isPassword: true,
+                      validator: _validateConfirmPassword,
+                    ),
+                    const SizedBox(height: 18),
+                    GradientButton(
+                      label: _submitting ? 'Тіркеліп жатыр...' : 'Тіркелу',
+                      onPressed: _submitting ? null : _handleSubmit,
+                    ),
+                    const SizedBox(height: 14),
+                    TextButton(
+                      onPressed: () =>
+                          Navigator.pushReplacementNamed(context, '/login'),
+                      child: const Text('Тіркелгіңіз бар ма? Кіру'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Future<void> _handleSubmit(AuthProvider auth) async {
-    if (_passwordController.text != _confirmController.text) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Құпиясөздер сәйкес келмейді')),
-      );
+  String? _validateConfirmPassword(String? value) {
+    final passwordError = AuthValidators.validateStrongPassword(
+      _passwordController.text,
+    );
+    if (passwordError != null) {
+      return 'Алдымен дұрыс құпиясөз енгізіңіз';
+    }
+    if ((value ?? '').isEmpty) {
+      return 'Құпиясөзді қайталаңыз';
+    }
+    if (value != _passwordController.text) {
+      return 'Құпиясөздер сәйкес келмейді';
+    }
+    return null;
+  }
+
+  Future<void> _handleSubmit() async {
+    final form = _formKey.currentState;
+    if (form == null || !form.validate()) {
       return;
     }
 
-    final trimmedPhone = _phoneController.text.trim();
+    final auth = context.read<AuthProvider>();
+    final phone = AuthValidators.normalizePhone(_phoneController.text);
+
     setState(() => _submitting = true);
     try {
       await auth.register(
-        email: _emailController.text.trim(),
-        password: _passwordController.text.trim(),
-        fullName: _nameController.text.trim().isEmpty
-            ? 'JanKomek User'
-            : _nameController.text.trim(),
-        age: int.tryParse(_ageController.text),
-        emergencyPhone: trimmedPhone.isEmpty ? null : trimmedPhone,
+        email: AuthValidators.normalizeEmail(_emailController.text),
+        password: _passwordController.text,
+        fullName: AuthValidators.normalizeFullName(_nameController.text),
+        age: int.tryParse(_ageController.text.trim()),
+        emergencyPhone: phone,
       );
-      if (mounted) {
-        Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
-      }
+      if (!mounted) return;
+      AppToast.showSuccess(context, 'Тіркелгі жасалды');
+      Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Қате: $e')),
-        );
-      }
+      if (!mounted) return;
+      AppToast.showError(context, e.toString());
     } finally {
       if (mounted) {
         setState(() => _submitting = false);

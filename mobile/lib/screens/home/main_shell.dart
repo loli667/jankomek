@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 import '../../widgets/bottom_nav_bar.dart';
 import '../../providers/navigation_provider.dart';
 import '../chat/chat_screen.dart';
+import '../library/library_screen.dart';
 import '../profile/profile_screen.dart';
+import '../therapy/therapy_screen.dart';
 import 'home_screen.dart';
 
 class MainShell extends StatelessWidget {
@@ -18,9 +20,11 @@ class MainShell extends StatelessWidget {
       onChanged: navigation.setIndex,
     );
 
-    final screens = [
+    final List<Widget> screens = [
       HomeScreen(bottomNav: navBar),
       ChatScreen(bottomNav: navBar),
+      TherapyScreen(bottomNav: navBar),
+      LibraryScreen(bottomNav: navBar),
       ProfileScreen(bottomNav: navBar),
     ];
 

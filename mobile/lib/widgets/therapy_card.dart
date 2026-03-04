@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/app_copy.dart';
 import '../core/theme.dart';
 import '../models/therapy.dart';
 
@@ -24,14 +25,14 @@ class TherapyCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             decoration: BoxDecoration(
-              color: const Color(0x1420214F),
+              color: AppColors.backgroundSoft,
               borderRadius: BorderRadius.circular(16),
             ),
             child: Text(
-              practice.category.toUpperCase(),
+              AppCopy.therapyCategoryLabel(practice.category).toUpperCase(),
               style: const TextStyle(
                 fontSize: 12,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
                 letterSpacing: 0.6,
                 color: AppColors.secondaryText,
               ),
@@ -53,8 +54,10 @@ class TherapyCard extends StatelessWidget {
               const Icon(Icons.timer_outlined,
                   size: 18, color: AppColors.primary),
               const SizedBox(width: 6),
-              Text('${practice.durationMinutes} минут',
-                  style: const TextStyle(color: AppColors.secondaryText)),
+              Text(
+                '${practice.durationMinutes} минут',
+                style: const TextStyle(color: AppColors.secondaryText),
+              ),
             ],
           ),
           const SizedBox(height: 8),

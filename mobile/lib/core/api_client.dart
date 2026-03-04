@@ -4,6 +4,16 @@ import 'package:http/http.dart' as http;
 
 import 'constants.dart';
 
+class ApiException implements Exception {
+  ApiException(this.message, {required this.statusCode});
+
+  final String message;
+  final int statusCode;
+
+  @override
+  String toString() => message;
+}
+
 class ApiClient {
   ApiClient(this._token);
 
@@ -42,10 +52,58 @@ class ApiClient {
     return _decode(response);
   }
 
+  Future<dynamic> delete(String path) async {
+    final response = await http.delete(
+      Uri.parse('${AppConstants.apiBaseUrl}$path'),
+      headers: _headers(),
+    );
+    return _decode(response);
+  }
+
   dynamic _decode(http.Response response) {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return response.body.isEmpty ? null : jsonDecode(response.body);
     }
-    throw Exception('Request failed: ${response.statusCode}');
+
+    throw ApiException(
+      _extractMessage(response),
+      statusCode: response.statusCode,
+    );
+  }
+
+  String _extractMessage(http.Response response) {
+    if (response.body.isEmpty) {
+      return 'Сұрау сәтсіз аяқталды: ${response.statusCode}';
+    }
+
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        final detail = decoded['detail'];
+        if (detail is String && detail.isNotEmpty) {
+          return detail;
+        }
+        if (detail is List) {
+          final messages = detail
+              .map((item) {
+                if (item is Map<String, dynamic>) {
+                  return item['msg']?.toString();
+                }
+                return item?.toString();
+              })
+              .whereType<String>()
+              .where((message) => message.isNotEmpty)
+              .toList();
+
+          if (messages.isNotEmpty) {
+            return messages.join('\n');
+          }
+        }
+      }
+    } catch (_) {
+      return response.body;
+    }
+
+    return 'Сұрау сәтсіз аяқталды: ${response.statusCode}';
   }
 }

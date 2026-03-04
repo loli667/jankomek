@@ -11,5 +11,8 @@ class CrisisContactResponse(BaseModel):
 
 class CrisisPayload(BaseModel):
     breathing_duration: int = 90
+    immediate_steps: list[str]
     grounding_steps: list[str]
+    personal_coping_steps: list[str]
+    emergency_message_template: str
     contacts: list[CrisisContactResponse]

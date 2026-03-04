@@ -24,7 +24,7 @@ class SectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = background ?? AppColors.card;
+    final color = background ?? AppColors.card.withValues(alpha: 0.9);
     return Container(
       width: double.infinity,
       margin: margin,
@@ -42,11 +42,11 @@ class SectionCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    width: 44,
-                    height: 44,
+                    width: 48,
+                    height: 48,
                     decoration: BoxDecoration(
-                      color: const Color(0x0F20214F),
-                      borderRadius: BorderRadius.circular(16),
+                      color: AppColors.backgroundSoft,
+                      borderRadius: BorderRadius.circular(18),
                     ),
                     child: Center(child: leading),
                   ),
