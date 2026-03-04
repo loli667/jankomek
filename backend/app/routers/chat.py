@@ -17,6 +17,31 @@ def _now_utc() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _sanitize_support_actions(value: object) -> list[dict[str, str]]:
+    if not isinstance(value, list):
+        return []
+
+    actions: list[dict[str, str]] = []
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        label = item.get("label")
+        kind = item.get("kind")
+        payload = item.get("payload")
+        if not isinstance(label, str) or not label.strip():
+            continue
+        if not isinstance(kind, str) or not kind.strip():
+            continue
+        action: dict[str, str] = {
+            "label": label.strip(),
+            "kind": kind.strip(),
+        }
+        if isinstance(payload, str) and payload.strip():
+            action["payload"] = payload.strip()
+        actions.append(action)
+    return actions
+
+
 def _build_support_actions(*, detected_crisis: bool) -> list[dict[str, str]]:
     if detected_crisis:
         return [
@@ -36,9 +61,9 @@ def _message_public(doc: dict) -> dict:
         "id": doc["id"],
         "role": doc["role"],
         "content": doc["content"],
-        "created_at": doc.get("created_at"),
+        "created_at": doc.get("created_at") or _now_utc(),
         "detected_crisis": bool(doc.get("detected_crisis", False)),
-        "support_actions": list(doc.get("support_actions", [])),
+        "support_actions": _sanitize_support_actions(doc.get("support_actions")),
     }
 
 
