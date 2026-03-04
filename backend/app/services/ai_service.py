@@ -36,6 +36,24 @@ def _mask_api_key(api_key: str | None) -> str:
     return f"{api_key[:4]}...{api_key[-4:]}"
 
 
+def _normalized_api_key() -> str | None:
+    api_key = settings.GEMINI_API_KEY
+    if api_key is None:
+        return None
+
+    normalized = api_key.strip()
+    if not normalized:
+        return None
+
+    try:
+        normalized.encode("ascii")
+    except UnicodeEncodeError:
+        LOGGER.warning("Gemini API key contains non-ASCII characters; using fallback AI response.")
+        return None
+
+    return normalized
+
+
 def _log_ai_provider_status() -> None:
     global _AI_CONFIG_LOGGED
     if _AI_CONFIG_LOGGED:
@@ -91,11 +109,12 @@ async def _call_gemini(
     user_message: str,
     history: Sequence[dict[str, str]] | None = None,
 ) -> str | None:
-    if not settings.GEMINI_API_KEY:
+    api_key = _normalized_api_key()
+    if not api_key:
         return None
 
     url = GEMINI_ENDPOINT.format(model=settings.GEMINI_MODEL)
-    headers = {"x-goog-api-key": settings.GEMINI_API_KEY}
+    headers = {"x-goog-api-key": api_key}
     payload = {
         "system_instruction": {"parts": [{"text": system_prompt}]},
         "contents": _build_gemini_contents(user_message, history),
@@ -105,7 +124,7 @@ async def _call_gemini(
         async with httpx.AsyncClient(timeout=settings.AI_TIMEOUT_SECONDS) as client:
             response = await client.post(url, headers=headers, json=payload)
             response.raise_for_status()
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, UnicodeError, ValueError) as exc:
         LOGGER.warning("Gemini request failed: %s", exc)
         return None
 
