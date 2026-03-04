@@ -69,8 +69,55 @@ def _now_utc() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _sanitize_string_list(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [item.strip() for item in value if isinstance(item, str) and item.strip()]
+
+
 def sanitize_age(value: Any) -> int | None:
     if isinstance(value, int) and AGE_MIN <= value <= AGE_MAX:
+        return value
+    return None
+
+
+def sanitize_plan(value: Any) -> list[dict[str, str | int]]:
+    if not isinstance(value, list):
+        return []
+
+    plan: list[dict[str, str | int]] = []
+    for index, item in enumerate(value, start=1):
+        if not isinstance(item, dict):
+            continue
+
+        title = item.get("title")
+        description = item.get("description")
+        action = item.get("action")
+        day = item.get("day", index)
+
+        if not isinstance(title, str) or not title.strip():
+            continue
+        if not isinstance(description, str) or not description.strip():
+            continue
+        if not isinstance(action, str) or not action.strip():
+            continue
+        if not isinstance(day, int) or not (1 <= day <= 7):
+            day = index if 1 <= index <= 7 else 1
+
+        plan.append(
+            {
+                "day": day,
+                "title": title.strip(),
+                "description": description.strip(),
+                "action": action.strip(),
+            }
+        )
+
+    return plan
+
+
+def sanitize_check_in_time(value: Any) -> str | None:
+    if value in {"morning", "afternoon", "evening"}:
         return value
     return None
 
@@ -141,11 +188,11 @@ def user_public(user_doc: dict) -> dict:
         "emergency_phone": user_doc.get("emergency_phone"),
         "created_at": user_doc.get("created_at", _now_utc()),
         "onboarding_completed": bool(user_doc.get("onboarding_completed", False)),
-        "focus_areas": list(user_doc.get("focus_areas", [])),
-        "support_goals": list(user_doc.get("support_goals", [])),
-        "preferred_check_in_time": user_doc.get("preferred_check_in_time"),
-        "coping_strategies": list(user_doc.get("coping_strategies", [])),
-        "personal_plan": list(user_doc.get("personal_plan", [])),
+        "focus_areas": _sanitize_string_list(user_doc.get("focus_areas")),
+        "support_goals": _sanitize_string_list(user_doc.get("support_goals")),
+        "preferred_check_in_time": sanitize_check_in_time(user_doc.get("preferred_check_in_time")),
+        "coping_strategies": _sanitize_string_list(user_doc.get("coping_strategies")),
+        "personal_plan": sanitize_plan(user_doc.get("personal_plan")),
         "privacy_version": user_doc.get("privacy_version"),
     }
 
